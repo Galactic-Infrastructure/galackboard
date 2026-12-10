@@ -328,7 +328,27 @@ Template.blackboard.onRendered(function () {
   );
 });
 
+let savedScrollTop = 0;
+
+Template.blackboard.onRendered(function () {
+  const scrollElt = this.firstNode.parentElement?.closest(".bb-left-content");
+  if (scrollElt == null) {
+    return;
+  }
+  this.scrollElt = scrollElt;
+  this.scrollListener = () => (savedScrollTop = scrollElt.scrollTop);
+  Tracker.afterFlush(() => {
+    if (this.view.isDestroyed) {
+      return;
+    }
+    // restore scroll position
+    scrollElt.scrollTop = savedScrollTop;
+    scrollElt.addEventListener("scroll", this.scrollListener, { passive: true });
+  });
+});
+
 Template.blackboard.onDestroyed(function () {
+  this.scrollElt?.removeEventListener("scroll", this.scrollListener);
   this.$(".bb-menu-drawer").off("show");
   this.$(".bb-menu-drawer").off("hide");
   document.removeEventListener("keydown", this.escListener);
