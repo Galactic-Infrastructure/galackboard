@@ -26,16 +26,18 @@ const defaultPerms = [EVERYONE_PERM, OWNER_PERM];
 
 describe("drive", function () {
   let clock = null;
-  let api = null;
+  let driveApi = null;
   let files = null;
   let permissions = null;
+  let sheetsApi = null;
+  let spreadsheets = null;
 
   beforeEach(function () {
     clock = sinon.useFakeTimers({
       now: 7,
       toFake: ["Date", "setTimeout", "clearTimeout"],
     });
-    api = {
+    driveApi = {
       files: {
         create() {},
         delete() {},
@@ -47,8 +49,10 @@ describe("drive", function () {
         create() {},
       },
     };
-    files = sinon.mock(api.files);
-    permissions = sinon.mock(api.permissions);
+    files = sinon.mock(driveApi.files);
+    permissions = sinon.mock(driveApi.permissions);
+    sheetsApi = { spreadsheets: { batchUpdate() {} } };
+    spreadsheets = sinon.mock(sheetsApi.spreadsheets);
     Meteor.settings.folder = "Test Folder";
   });
 
@@ -60,7 +64,7 @@ describe("drive", function () {
   it("propagates errors", async function () {
     sinon.replace(batch, "DO_BATCH_PROCESSING", false);
     files.expects("list").once().rejects({ code: 400 });
-    const drive = new Drive(api);
+    const drive = new Drive(driveApi);
     await assertRejects(drive.connect(), Object);
   });
 
@@ -172,7 +176,7 @@ describe("drive", function () {
           )
           .resolves({ data: {} })
       );
-      await new Drive(api).connect();
+      await new Drive(driveApi).connect();
     });
 
     it("creates in shared drive when set", async function () {
@@ -285,7 +289,7 @@ describe("drive", function () {
           )
           .resolves({ data: {} })
       );
-      await new Drive(api).connect();
+      await new Drive(driveApi).connect();
     });
 
     describe("with batch disabled", async function () {
@@ -337,7 +341,7 @@ describe("drive", function () {
               ],
             },
           });
-        drive = await new Drive(api).connect();
+        drive = await new Drive(driveApi, sheetsApi).connect();
       });
 
       describe("createPuzzle", function () {
@@ -434,6 +438,27 @@ describe("drive", function () {
                 parents: ["newpuzzle"],
               },
             });
+          spreadsheets
+            .expects("batchUpdate")
+            .once()
+            .withArgs(
+              sinon.match({
+                spreadsheetId: "newsheet",
+                requestBody: {
+                  requests: [
+                    {
+                      updateSpreadsheetProperties: {
+                        properties: {
+                          importFunctionsExternalUrlAccessAllowed: true,
+                        },
+                        fields: "importFunctionsExternalUrlAccessAllowed",
+                      },
+                    },
+                  ],
+                },
+              })
+            )
+            .resolves({ data: {} });
           permissions
             .expects("list")
             .withArgs(
@@ -526,6 +551,7 @@ describe("drive", function () {
               })
             )
             .resolves({ data: { permissions: defaultPerms } });
+          spreadsheets.expects("batchUpdate").never();
           await drive.createPuzzle("New Puzzle");
         });
       });

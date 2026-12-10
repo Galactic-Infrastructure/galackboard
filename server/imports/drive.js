@@ -110,6 +110,34 @@ async function ensureNamedPermissions(drive, id, email) {
   return "ok";
 }
 
+async function ensureExternalUrls(sheets, spreadsheetId) {
+  // see https://justin.poehnelt.com/posts/sheets-api-import-image-external-url/
+  // for why we need to do this
+  if (sheets == null) {
+    return;
+  }
+  try {
+    await sheets.spreadsheets.batchUpdate({
+      spreadsheetId,
+      requestBody: {
+        requests: [
+          {
+            updateSpreadsheetProperties: {
+              properties: { importFunctionsExternalUrlAccessAllowed: true },
+              fields: "importFunctionsExternalUrlAccessAllowed",
+            },
+          },
+        ],
+      },
+    });
+  } catch (error) {
+    console.warn(
+      `Couldn't allow external URLs in spreadsheet ${spreadsheetId}:`,
+      error
+    );
+  }
+}
+
 const spreadsheetSettings = {
   titleFunc: WORKSHEET_NAME,
   driveMimeType: GDRIVE_SPREADSHEET_MIME_TYPE,
@@ -126,7 +154,7 @@ const spreadsheetSettings = {
   },
 };
 
-async function ensure(drive, name, folder, settings) {
+async function ensure(drive, sheets, name, folder, settings) {
   let doc = (
     await drive.files.list({
       q: `name=${quote(settings.titleFunc(name))} and mimeType=${quote(
@@ -164,6 +192,7 @@ async function ensure(drive, name, folder, settings) {
         })
       ).data;
     }
+    await ensureExternalUrls(sheets, doc.id);
   }
   await ensurePermissions(drive, doc.id);
   return doc;
@@ -297,8 +326,9 @@ async function rmrfFolder(drive, id) {
 }
 
 export class Drive {
-  constructor(drive) {
+  constructor(drive, sheets = null) {
     this.drive = drive;
+    this.sheets = sheets;
   }
   async connect() {
     const rootFolder = await awaitOrEnsureFolder(
@@ -325,7 +355,13 @@ export class Drive {
       this.rootFolder
     );
     // is the spreadsheet already there?
-    const spreadsheetP = ensure(this.drive, name, folder, spreadsheetSettings);
+    const spreadsheetP = ensure(
+      this.drive,
+      this.sheets,
+      name,
+      folder,
+      spreadsheetSettings
+    );
     const [spreadsheet, p] = await Promise.all([
       spreadsheetP,
       permissionsPromise,

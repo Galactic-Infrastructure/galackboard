@@ -4,6 +4,7 @@ import { RETRY_RESPONSE_CODES } from "./imports/googlecommon.js";
 import { drive as driveEnv } from "/lib/imports/environment.js";
 import googleauth from "./imports/googleauth.js";
 import { drive } from "@googleapis/drive";
+import { sheets } from "@googleapis/sheets";
 import { DO_BATCH_PROCESSING } from "/server/imports/batch.js";
 
 // helper functions to perform Google Drive operations
@@ -17,18 +18,23 @@ if (Meteor.isAppTest) {
   try {
     const auth = await googleauth(SCOPES);
     // record the API and auth info
-    const api = drive({
+    const driveApi = drive({
       version: "v3",
       auth,
       retryConfig: { statusCodesToRetry: RETRY_RESPONSE_CODES },
     });
-    const d = new Drive(api);
+    const sheetsApi = sheets({
+      version: "v4",
+      auth,
+      retryConfig: { statusCodesToRetry: RETRY_RESPONSE_CODES },
+    });
+    const d = new Drive(driveApi, sheetsApi);
     await d.connect();
     console.log("Google Drive authorized and activated");
     driveEnv.bindSingleton(d);
     if (DO_BATCH_PROCESSING) {
       await new DriveChangeWatcher(
-        api,
+        driveApi,
         d.ringhuntersFolder,
         d.sharedDrive
       ).start();
